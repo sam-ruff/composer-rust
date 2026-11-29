@@ -62,4 +62,18 @@ mod tests {
         assert!(!application.merge_options.overwrite_maps);
         Ok(())
     }
+
+    #[test]
+    fn test_application_state_wire_format_is_upper_case() -> anyhow::Result<()> {
+        // Existing config.json files store these exact strings
+        for (state, wire) in [
+            (ApplicationState::Starting, "\"STARTING\""),
+            (ApplicationState::Running, "\"RUNNING\""),
+            (ApplicationState::Error, "\"ERROR\""),
+        ] {
+            assert_eq!(wire, serde_json::to_string(&state)?);
+            assert_eq!(state, serde_json::from_str::<ApplicationState>(wire)?);
+        }
+        Ok(())
+    }
 }

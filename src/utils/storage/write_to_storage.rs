@@ -78,7 +78,6 @@ pub fn delete_application_by_id(id: &str) -> anyhow::Result<()> {
         serde_json::to_writer(writer, &new_applications)
             .with_context(|| "Could not serialize JSON to config.json")?;
         let app_directory = composer_directory.join(id);
-        // TODO write a unit test that covers this
         if app_directory.exists() {
             fs::remove_dir_all(app_directory)?;
         }
@@ -214,6 +213,54 @@ mod tests {
         delete_application_by_id(id)?;
         assert!(!app_directory.exists());
         assert!(!if_application_exists(id));
+        Ok(())
+    }
+
+    fn test_app(id: &str, version: &str) -> PersistedApplication {
+        PersistedApplication {
+            id: id.to_string(),
+            version: version.to_string(),
+            timestamp: 0,
+            state: ApplicationState::Starting,
+            app_name: id.to_string(),
+            compose_path: id.to_string(),
+            value_files: vec![],
+            merge_options: MergeOptions::default(),
+        }
+    }
+
+    #[test]
+    #[serial]
+    fn test_append_replaces_entry_with_same_id() -> anyhow::Result<()> {
+        use crate::utils::storage::read_from::get_all_from_storage;
+        use crate::utils::test_utils::ComposerHomeGuard;
+        let _home = ComposerHomeGuard::new()?;
+        let id = "append_replaces_same_id";
+        append_to_storage(&test_app(id, "1.0.0"))?;
+        append_to_storage(&test_app(id, "2.0.0"))?;
+        // Re-appending an id must upsert, never duplicate the entry
+        let applications = get_all_from_storage()?;
+        assert_eq!(1, applications.len());
+        assert_eq!("2.0.0", get_application_by_id(id)?.version);
+        Ok(())
+    }
+
+    #[test]
+    #[serial]
+    fn test_delete_keeps_other_applications() -> anyhow::Result<()> {
+        use crate::utils::copy_file_utils::get_composer_directory;
+        use crate::utils::test_utils::ComposerHomeGuard;
+        let _home = ComposerHomeGuard::new()?;
+        let (deleted, kept) = ("delete_keeps_deleted", "delete_keeps_kept");
+        append_to_storage(&test_app(deleted, "1.0.0"))?;
+        append_to_storage(&test_app(kept, "1.0.0"))?;
+        let kept_directory = get_composer_directory()?.join(kept);
+        std::fs::create_dir_all(&kept_directory)?;
+        delete_application_by_id(deleted)?;
+        // Only the requested app and its directory are removed
+        assert!(!if_application_exists(deleted));
+        assert_eq!(test_app(kept, "1.0.0"), get_application_by_id(kept)?);
+        assert!(kept_directory.exists());
         Ok(())
     }
 
