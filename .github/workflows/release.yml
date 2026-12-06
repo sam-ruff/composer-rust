@@ -14,7 +14,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
@@ -39,14 +39,14 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Install Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         name: Install pnpm
         id: pnpm-install
         with:
@@ -74,7 +74,7 @@ jobs:
         run: echo "${{ env.RELEASE_VERSION }}" > VERSION
 
       - name: Upload Version File
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: version
           path: VERSION
@@ -101,7 +101,7 @@ jobs:
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Rust
         uses: actions-rs/toolchain@v1
@@ -126,7 +126,7 @@ jobs:
 
 
       - name: Download Version File
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: version
 
@@ -170,7 +170,7 @@ jobs:
     runs-on: [self-hosted, sophie]
     if: ((github.ref == 'refs/heads/master')) && (!contains(github.event.head_commit.message, 'chore:'))
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set up RPM build environment
         run: |
@@ -185,7 +185,7 @@ jobs:
           override: true
 
       - name: Download Version File
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: version
 
@@ -215,13 +215,13 @@ jobs:
         run: rpmbuild -ba $HOME/rpmbuild/SPECS/composer.spec
 
       - name: Upload RPM artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: composer_rpm
           path: /home/runner/rpmbuild/RPMS/**/*.rpm
 
       - name: Download workflow artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: composer_rpm
 
@@ -242,7 +242,7 @@ jobs:
     runs-on: [self-hosted, sophie]
     if: ((github.ref == 'refs/heads/master')) && (!contains(github.event.head_commit.message, 'chore:'))
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
@@ -254,7 +254,7 @@ jobs:
         run: cargo install cargo-deb --locked
 
       - name: Download Version File
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: version
 
@@ -269,7 +269,7 @@ jobs:
         run: cargo deb
 
       - name: Upload deb artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: composer_deb
           path: target/debian/*.deb
