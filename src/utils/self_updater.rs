@@ -590,6 +590,97 @@ mod tests {
         Ok(())
     }
 
+    /// Serves one request on a loopback port with a fixed Content-Length body and
+    /// the given status line, and returns the base URL.
+    fn serve_sized_once(status: &'static str, body: &'static [u8]) -> String {
+        use std::io::{BufRead, BufReader, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind loopback");
+        let url = format!("http://{}", listener.local_addr().expect("local addr"));
+        std::thread::spawn(move || {
+            let (stream, _) = listener.accept().expect("accept");
+            let mut reader = BufReader::new(stream.try_clone().expect("clone stream"));
+            let mut line = String::new();
+            while reader.read_line(&mut line).is_ok_and(|n| n > 0) && line != "\r\n" {
+                line.clear();
+            }
+            let mut stream = stream;
+            let _ = write!(
+                stream,
+                "HTTP/1.1 {}\r\nContent-Length: {}\r\n\r\n",
+                status,
+                body.len()
+            );
+            let _ = stream.write_all(body);
+        });
+        url
+    }
+
+    #[test]
+    fn github_api_reads_content_length_release_and_download_responses() -> anyhow::Result<()> {
+        let api = GithubReleaseApi {
+            latest_release_url: serve_sized_once(
+                "200 OK",
+                br#"{"tag_name": "3.12.1", "assets": [{"name": "composer-3.12.1-ubuntu-latest-x86_64-unknown-linux-gnu", "browser_download_url": "https://x/gnu"}, {"name": "no-url"}]}"#,
+            ),
+        };
+        let release = api.latest_release()?;
+        assert_eq!(release.version, "3.12.1");
+        // Assets without a download URL are skipped rather than failing the parse
+        assert_eq!(
+            release.assets,
+            vec![gnu_asset_at("3.12.1", "https://x/gnu")]
+        );
+
+        let dir = tempfile::tempdir()?;
+        let dest = dir.path().join("composer-new");
+        api.download(&serve_sized_once("200 OK", b"\x7fELFsized-body"), &dest)?;
+        assert_eq!(std::fs::read(&dest)?, b"\x7fELFsized-body");
+        Ok(())
+    }
+
+    #[test]
+    fn github_api_error_status_fails_without_writing_a_binary() -> anyhow::Result<()> {
+        let api = GithubReleaseApi {
+            latest_release_url: serve_sized_once(
+                "403 Forbidden",
+                br#"{"message": "rate limited"}"#,
+            ),
+        };
+        let err = api.latest_release().unwrap_err();
+        assert!(
+            format!("{:#}", err).contains("Failed to contact GitHub"),
+            "Should add request context: {:#}",
+            err
+        );
+
+        let dir = tempfile::tempdir()?;
+        let dest = dir.path().join("composer-new");
+        let err = api
+            .download(&serve_sized_once("404 Not Found", b"Not Found"), &dest)
+            .unwrap_err();
+        assert!(
+            format!("{:#}", err).contains("Failed to download"),
+            "Should add download context: {:#}",
+            err
+        );
+        // An error page must never be staged as the replacement binary
+        assert!(!dest.exists(), "Staging file should not be created");
+        Ok(())
+    }
+
+    #[test]
+    fn github_api_rejects_release_without_tag_name() {
+        let api = GithubReleaseApi {
+            latest_release_url: serve_sized_once("200 OK", br#"{"assets": []}"#),
+        };
+        let err = api.latest_release().unwrap_err();
+        assert!(
+            err.to_string().contains("tag_name"),
+            "Should name the field: {}",
+            err
+        );
+    }
+
     fn gnu_asset_at(version: &str, url: &str) -> ReleaseAsset {
         ReleaseAsset {
             download_url: url.to_string(),
